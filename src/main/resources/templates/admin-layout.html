@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:fragment="admin_layout(dynamicContent, customCss)">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Portal - DTU Crawler</title>
+
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+    <link rel="stylesheet" th:href="@{/css/fragments/header.css}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <th:block th:if="${customCss}">
+        <link rel="stylesheet" th:href="@{${customCss}}">
+    </th:block>
+</head>
+
+<body>
+
+    <div class="dashboard-container">
+
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="brand-wrapper" style="display: flex; gap: 12px; align-items: center;">
+                    <div class="brand-logo">
+                        <span class="dtu-text">DTU</span>
+                    </div>
+                    <div class="brand-info">
+                        <h1>Admin Portal</h1>
+                        <span>SYSTEM CONTROLLER</span>
+                    </div>
+                </div>
+            </div>
+            <ul class="sidebar-menu">
+                <li><a th:href="@{/admin/dashboard}"><i class="fa-solid fa-border-all"></i> Dashboard</a></li>
+                <li><a th:href="@{/admin/files}"><i class="fa-regular fa-folder-open"></i> Quản lý File</a></li>
+                <li><a th:href="@{/admin/schedules}"><i class="fa-regular fa-calendar-alt"></i> Lịch thi</a></li>
+                <li><a th:href="@{/admin/user}"><i class="fa-solid fa-users"></i> Người Dùng</a></li>
+                <li><a th:href="@{/admin/emails}"><i class="fa-solid fa-envelope"></i> Email</a></li>
+                <li><a th:href="@{/admin/documents}"><i class="fa-solid fa-file-lines"></i> Tài Liệu</a></li>
+                <li><a th:href="@{/admin/stats}"><i class="fa-solid fa-chart-line"></i> Thống kê</a></li>
+                <li><a th:href="@{/admin/settings}"><i class="fa-solid fa-gear"></i> Cấu hình</a></li>
+            </ul>
+            <div class="system-status">
+                <span class="dot green"></span> Engine Running
+            </div>
+        </aside>
+
+        <main class="main-content">
+
+            <!-- Mảnh Header -->
+            <div th:replace="~{fragments/header :: top_navbar}"></div>
+
+            <!-- Khu vực nội dung thay đổi của từng trang -->
+            <div th:replace="${dynamicContent}"></div>
+
+        </main>
+
+    </div>
+
+    <div class="fab-container">
+        <button class="fab-btn" onclick="toggleAIChat()"><i class="fa-solid fa-brain"></i></button>
+    </div>
+
+    <!-- MODAL THEO DÕI CÀO DỮ LIỆU -->
+    <div id="crawlModal" class="modal-overlay">
+        <div class="modal-box" style="max-width: 800px;">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-robot"></i> Monitoring Exam Crawler</h3>
+                <button class="btn-icon" onclick="closeCrawlModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <div id="crawlTerminal" class="terminal-window">
+                    <div class="terminal-line info">Ready to start crawling...</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <div id="crawlStatus" style="flex: 1; font-size: 13px; font-weight: 600; color: #64748b;">
+                    Status: <span style="color: #94a3b8;">Idle</span>
+                </div>
+                <button class="btn-primary" id="btnStartCrawl" onclick="startCrawlStream()">Bắt đầu Cào</button>
+                <button class="btn-outline" onclick="closeCrawlModal()" style="width: auto;">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let eventSource = null;
+
+        function openCrawlConfig() {
+            document.getElementById('crawlModal').style.display = 'flex';
+            // Reset terminal
+            const terminal = document.getElementById('crawlTerminal');
+            terminal.innerHTML = '<div class="terminal-line info">Hệ thống sẵn sàng. Nhấn "Bắt đầu Cào" để thực hiện.</div>';
+            document.getElementById('btnStartCrawl').disabled = false;
+            document.getElementById('crawlStatus').innerHTML = 'Status: <span style="color: #94a3b8;">Idle</span>';
+        }
+
+        function closeCrawlModal() {
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+            }
+            document.getElementById('crawlModal').style.display = 'none';
+        }
+
+        function startCrawlStream() {
+            const terminal = document.getElementById('crawlTerminal');
+            const btnStart = document.getElementById('btnStartCrawl');
+            const statusText = document.getElementById('crawlStatus');
+
+            terminal.innerHTML = '<div class="terminal-line info">Đang kết nối tới server...</div>';
+            btnStart.disabled = true;
+            statusText.innerHTML = 'Status: <span style="color: #3b82f6;">Connecting...</span>';
+
+            // Lấy cấu hình số trang cào từ backend nếu không truyền param total
+            eventSource = new EventSource(`/api/crawl/stream`);
+
+            eventSource.addEventListener('log', function (event) {
+                const log = event.data;
+                const line = document.createElement('div');
+                line.className = 'terminal-line';
+
+                // Phân loại màu log
+                if (log.includes('SUCCESS')) line.classList.add('success');
+                else if (log.includes('ERROR')) line.classList.add('error');
+                else if (log.includes('WARNING')) line.classList.add('warning');
+                else if (log.includes('PROCESSING')) line.classList.add('processing');
+                else if (log.includes('SKIPPED') || log.includes('SKIP')) line.classList.add('warning');
+                else if (log.includes('HOÀN TẤT')) line.classList.add('success');
+                else line.classList.add('info');
+
+                line.textContent = log;
+                terminal.appendChild(line);
+
+                // Auto scroll
+                terminal.scrollTop = terminal.scrollHeight;
+
+                statusText.innerHTML = 'Status: <span style="color: #10b981;">Running...</span>';
+            });
+
+            eventSource.onerror = function (err) {
+                console.error("EventSource failed:", err);
+                const line = document.createElement('div');
+                line.className = 'terminal-line error';
+                line.textContent = '>>> KẾT THÚC PHIÊN HOẶC MẤT KẾT NỐI.';
+                terminal.appendChild(line);
+
+                eventSource.close();
+                eventSource = null;
+                btnStart.disabled = false;
+                statusText.innerHTML = 'Status: <span style="color: #ef4444;">Stopped</span>';
+            };
+        }
+
+        function startCrawl() {
+            openCrawlConfig();
+        }
+
+        function toggleAIChat() {
+            const chatbox = document.getElementById('aiChatbox');
+            if (chatbox.style.display === 'flex') {
+                chatbox.style.display = 'none';
+            } else {
+                chatbox.style.display = 'flex';
+                // Focus input
+                setTimeout(() => document.getElementById('aiInput').focus(), 100);
+            }
+        }
+
+        // Enter to send
+        document.getElementById('aiInput')?.addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                // Future implementation: sendMessage();
+                alert('Tính năng AI Chat đang được phát triển...');
+            }
+        });
+    </script>
+</body>
+
+</html>

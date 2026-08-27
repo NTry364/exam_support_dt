@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  postgres-db:
+    image: pgvector/pgvector:pg15
+    container_name: exam_support_dtu_db
+    restart: always
+    environment:
+      - POSTGRES_DB=Exam
+      - POSTGRES_USER=trung
+      - POSTGRES_PASSWORD=123456
+    ports:
+      - "5433:5432"
+    volumes:
+      # Tự động chạy file init.sql khi container khởi tạo lần đầu
+      - ./init.sql:/docker-entrypoint-initdb.d/01_init.sql
+      - ./migration_v2.sql:/docker-entrypoint-initdb.d/02_migration_v2.sql
+      # Lưu trữ dữ liệu bền vững
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
